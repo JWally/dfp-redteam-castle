@@ -171,3 +171,46 @@ Run: `scripts/castle-differential.mjs` · results:
 | `/tmp/opencode/castle/probe-result.json` | token ×2, `__cuid`, decoded strings, network log |
 | `bots/castle-probe.mjs` | probe (local fulfillment) |
 | `package/dist/castle.browser.js` | real SDK v2.8.5 (634 KB) |
+
+## 7. ✅ 2026-12-03 redo — page-environment quirks (the "one weird tricks")
+
+A fresh live pass adds a layer that was not in the original assessment: Castle
+does not only read **browser** APIs — it fingerprints the **page environment**.
+
+- **Canary DOM farm.** Castle writes **111 unique `id`/`class`/`href`
+  attributes** (~50 selectors) into the DOM and measures their
+  visibility/computed style. The set spans ads/ad-block, cookie-consent, and
+  page widgets: `#Box-Banner-ads`, `.SectionAds`, `#atwAdFrame`, `.adsbox`,
+  `#adblock_message`, `#adblock-wrapper`, `.ADBox`, `#Publicidade`,
+  `.publicidad-bg`, `#reklam`, `.reklamos_*`, `.pubblicita`,
+  `.an-advert-banner`, `#saycookie`, `.cookie-check`, `#stickyCookieBar`,
+  `#BarCookiesContainer`, `.AvisoCookies`, `.m-cookies-info`, `#Share1`,
+  `.ShareThis`, `.shareButton`, `#share-modal`, `#newsLetterAsset`,
+  `.footer-rss`, `#cxense-recs-in-article`, `.embed-responsive-trendmd`,
+  `#FooterboardMobile`, `.splash-banner`, `.fc-root`.
+- **Cookie-domain ladder.** `__cuid` is set three times with
+  `domain=0.1`, `domain=0.0.1`, `domain=127.0.0.1` — a permissive
+  parent-domain walk.
+- **Storage canary.** A **1,023-byte `__ctst`** `x`-blob is written to
+  `localStorage` — a storage-write/extension/quota test.
+- **Form token injection + DOM tagging.** Recovered strings:
+  `injectTokenOnSubmit`, `autoInjectTokenOnSubmit`, `formTokenInputName`,
+  `_formSub`, `data-castle-name`, `data-castle-value`.
+- **Page-feature / locale / IME probes.** `newsLetterAsset`, `footer-rss`,
+  `shareButton`, `cxense-recs-in-article`, `trendmd`; `Intl.DateTimeFormat`,
+  `RelativeTimeFormat`, `DurationFormat`, `DisplayNames`;
+  `GOOGLE_INPUT_CHEXT_FLAG`; `queryUsageAndQuota`, `elementTiming`,
+  `fetchStart`.
+- **Worker-realm WebGL.** `self.onmessage=async … WEBGL … UNMASKED_…` with
+  **ROT13 + nested lookup-map + custom base64 + `debugger;`** anti-debug.
+- **Checksum-as-signature.** `jS[Rw]` is a recursive binary-tree **sum**, not a
+  MAC; `tt()` / `tv()` are the reversible 16-bit cipher, and the bundle ships
+  the inverse.
+- **Rotating/salted hashes.** The long value tags change every session even
+  with zero browser changes — they are salted, not stable device hashes.
+
+Full evidence + selector list:
+`~/Dev/bot-detection-research/arsenal/castle/CASTLE_DEEP_RE_2026_12_03.md`
+(plus `runs/castle-selectors-chrome.json` and `runs/castle-form-chrome.json`).
+The tool matrix is unchanged by this pass (the canary set is SDK-static); see
+`arsenal/castle/CASTLE_TOOL_MATRIX_2026_12_03.md`.

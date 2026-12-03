@@ -118,3 +118,42 @@ time `"1779449228994"` (epoch ms), 8-char hex signal hashes (`902910fc`,
   accumulation + relay-side IP/TLS context still gate the endpoint.
 - Ratio unchanged intellectually: the token proves "the SDK ran on inputs it
   read", and both inputs **and** the encoder are now attacker-controlled.
+
+---
+
+## 12. 2026-12-03 redo — page-environment quirks (vanilla 2.8.5)
+
+The production follow-up focused on the token/cipher; a fresh pass on the
+vanilla 2.8.5 SDK adds the **page-environment** surface (details + evidence in
+`~/Dev/bot-detection-research/arsenal/castle/CASTLE_DEEP_RE_2026_12_03.md`):
+
+- **Canary DOM farm:** Castle writes **111 unique `id`/`class`/`href`
+  attributes** (~50 ad/consent/share selectors — `#Box-Banner-ads`,
+  `.adsbox`, `#adblock_message`, `#saycookie`, `.cookie-check`,
+  `#stickyCookieBar`, `.AvisoCookies`, `.publicidad-bg`, `#Publicidade`,
+  `reklamos_*`, `pubblicita`, `ShareThis`, `shareButton`, `#newsLetterAsset`,
+  `.footer-rss`, `#cxense-recs-in-article`, …) and measures their
+  visibility/computed style. This is an ad-blocker / consent-banner /
+  page-feature fingerprint.
+- **Cookie-domain ladder:** `__cuid` is set with `domain=0.1`,
+  `domain=0.0.1`, `domain=127.0.0.1`.
+- **Storage canary:** a **1,023-byte `__ctst`** `x`-blob in `localStorage`.
+- **Form token injection + DOM tagging:** `injectTokenOnSubmit`,
+  `autoInjectTokenOnSubmit`, `formTokenInputName`, `_formSub`,
+  `data-castle-name`, `data-castle-value`.
+- **Page-feature / locale / IME probes:** `newsLetterAsset`, `footer-rss`,
+  `shareButton`, `cxense-recs-in-article`, `trendmd`;
+  `Intl.DateTimeFormat`/`RelativeTimeFormat`/`DurationFormat`/`DisplayNames`;
+  `GOOGLE_INPUT_CHEXT_FLAG`; `queryUsageAndQuota`, `elementTiming`,
+  `fetchStart`.
+- **Worker-realm WebGL:** `self.onmessage=async … WEBGL … UNMASKED_…` +
+  ROT13 + nested lookup-map + custom base64 + `debugger;`.
+- **Checksum-as-signature:** `jS[Rw]` is a recursive binary-tree **sum**;
+  `tt()`/`tv()` are the reversible 16-bit cipher, and the bundle ships the
+  inverse.
+- **Rotating/salted hashes:** long value tags change every session even with
+  zero browser changes.
+
+Production builds rotate identifiers/constants and may rotate/extend the
+canary selector list; the structural approach (page-environment canaries +
+storage/cookie canaries + environment-shape hashing) is the stable lesson.
