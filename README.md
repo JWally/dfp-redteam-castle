@@ -1,6 +1,6 @@
 # Castle (castle.io) — Client-Minted Tokens, a Checksum Disguised as a Cipher, and the Decryptor Shipped in the Same Bundle
 
-Castle's request token is minted **entirely client-side with zero network calls**, and its "signature" is a recursive binary-tree checksum hiding behind the heaviest obfuscation we've seen in any vendor — a 58,809-char self-referential string pool, numeric-keyed constant tables, ROT13 workers with `debugger;` anti-debug. The punchline: on the production x.com build, Castle ships its own inverse function `tv()` in the same bundle, so a captured runtime token decrypts **byte-for-byte** to plaintext TLV — and 13 prototype-level lies landed verbatim in a cryptographically valid, submitted token.
+Castle's request token is minted **entirely client-side with zero network calls**, and its "signature" is a recursive binary-tree checksum hiding behind the heaviest obfuscation we've seen in any vendor — a 58,809-char self-referential string pool, numeric-keyed constant tables, ROT13 workers with `debugger;` anti-debug. The punchline: on the production x.com build, Castle ships its own inverse function `tv()` in the same bundle, so a captured runtime token decrypts **byte-for-byte** to plaintext TLV — and 13 prototype-level lies landed verbatim in a cryptographically valid, submitted token. A second, extra-deep static pass then turned up the parts the first sweep missed: a **hidden AI-sidebar/extension probe**, a **7+ string automation battery**, a **SharedWorker + Blob-URL + sandboxed-iframe cross-realm mesh**, and a named `Function.prototype.toString` anti-hook.
 
 ---
 
@@ -30,7 +30,7 @@ Castle.configure({ pk, apiUrl = 'https://m.castle.io/v1/monitor', ... })
    → backend includes token in Castle Risk / Filter API calls → verdict/bot score
 ```
 
-- **Request token:** 2,192 base64url chars → 1,644 bytes, high-entropy (7.87 b/B), fresh per call, no readable structure. Minted with **zero network activity** — the monitor POST never fired on token creation in our instrumented run.
+- **Request token:** 2,192 base64url chars → 1,644 bytes, high-entropy (7.87 b/B), fresh per call, no readable structure. Minted with **zero network activity** — the monitor POST never fired on token creation in our instrumented run (Castle's own telemetry path is `navigator.sendBeacon`, which we wrapped to confirm the silence).
 - **Device id:** `__cuid` = 32-hex (`crypto.randomUUID`), stored in localStorage + a 400-day cookie. Client-set, so persistable and spoofable.
 - **Header:** `X-Castle-Publishable-Api-Key` (recovered from the string table).
 - **Publishable key (`pk`):** public, embedded in the page — the only credential the client has.
@@ -67,7 +67,7 @@ jS[Rw] = function(){
 };
 ```
 
-So the token's `signature` is a **client-computed checksum over signal-derived numbers** — integrity-by-obfuscation. Every constant and algorithm ships in the SDK, so anyone can reproduce it.
+So the token's `signature` is a **client-computed checksum over signal-derived numbers** — integrity-by-obfuscation. Every constant and algorithm ships in the SDK, so anyone can reproduce it. (One qualification from the deep pass: the *token* is a checksum, but `crypto.subtle` is also live in the surface — our `castle-token-re*.mjs` hooks wrap `digest/sign/verify/encrypt/decrypt/generateKey/importKey`, and the bundle references WebCrypto, most likely for `__cuid`/hashing rather than the token body.)
 
 **x.com production — the cipher reversed.** The static encoder-body regex fingerprint (`wS[Hg]` 4-arg encoder body) from the baseline is **dead** against the new build — 0 patched chunks across `/i/flow/login`, `/login`, `/signup`, `/`. The runtime token now uses distributed byte-emitter helpers `f4`, `tN`, `lb`, `lM`, each with its own bit-mix; **no plaintext at any `btoa` boundary**. But Castle ships its own inverse in the same bundle: `tt()` (encrypt) and `tv()` (decrypt) are exact arithmetic inverses — 16-bit-lane bit-mix, 7 stages, `54213·13069 ≡ 1 mod 2^16`:
 
@@ -86,9 +86,21 @@ tv:  n = rotL11(n); n -= 60834; n = rotL12(n); n = (n-385)*13069; n ^= 46488; n 
 
 **Fingerprint surface (from the recovered string table):** `canvas`, `Hello Canvas`, `CanvasRenderingContext2D`, `OffscreenCanvas`, `GPUCanvasContext`, `getImageData`, `webgl`, `WEBGL_debug_renderer_info`, `UNMASKED_RENDERER_WEBGL`, `UNMASKED_VENDOR_WEBGL`, `SwiftShader`, `compileShader`/`shaderSource`/`attachShader`, `audio`, `AudioBuffer`, `screen`, `deviceMemory`, `mediaDevices`, `keyboard`/`keydown`/`keyCode`, `mozFullScreen`, `fullscreenElement`.
 
-**Behavioral:** `keyup,keydown,click,mouseup,mousedown,touchend,touchstart,touchcancel,mousemove,touchmove`, a DOM selector list (`div,span,p,a,img,…`), and form-submit token injection (`injectTokenOnSubmit`, `autoInjectTokenOnSubmit`, `formTokenInputName`).
+The deep pass widened that surface considerably — the exotic-API battery is far bigger than the first sweep documented:
 
-**Worker realm:** an embedded worker (`self.onmessage` → WebGL `UNMASKED_*` fingerprinting off-thread) plus `SharedWorker`.
+- **Hardware / capability:** `getBattery` (Battery Status API), `requestAdapter` (**WebGPU** `navigator.gpu.requestAdapter`), `WebAssembly` feature-detect + instantiate (`jS[$m](function(){ var r=WebAssembly; … r[jS[mv]](i) })` — likely a WASM capability/anti-tamper gate), `downlinkMax` (Network Information API), `ContentIndex` (Content Index API).
+- **Rendering / fonts:** `FontFace` + `CSSStyleDeclaration` (font-metric / CSS fingerprinting), `matchMedia` (media-query fingerprint), `rgb` / `#008000` / `#800000` and `alphabetic` / `multiply` (canvas text-render + `textBaseline`/`globalCompositeOperation` values — confirms canvas text probing beyond `getImageData`).
+- **Speech / notification:** `speechSynthesis` + `getVoices` (empty voice list = classic headless/VM tell), `Notification` (permission-state probe).
+- **Network:** `RTCPeerConnection` / `createDataChannel` (WebRTC leak probe — our readtap/submit instrumentation wraps `createDataChannel` to count usage).
+- **Automation battery (7+ strings, not 3):** beyond `webdriver`/`cdc`/`selenium`/`SwiftShader`, the table carries `domAutomation` (IE/Edge WebDriver), `__phantomas` (PhantomJS), `callPuppeteer.callbacks` (Puppeteer instrumentation hooks — the `window.callPuppeteer` / `__puppeteer_evaluation_script__` family), `driver`, `unwrapped`, and `pdfViewerEnabled` (modern headless Chrome returns `false`). A full Puppeteer/PhantomJS/IE-WebDriver/headless-Chrome sweep hiding behind the numeric-keyed `jS` table.
+
+**AI-assistant / extension probe — the signal nobody else collects.** The decoded string table carries verbatim `"chatgpt-sidebar"` and `"sidebarr-app"` (note the deliberate double-r typo — a real extension id/class), plus the opaque 16-char token `gkojfkhlekighikaf` sitting in the same cluster (almost certainly a third extension id / storage key). The live selector tap (`castle-form-chrome.json`, `castle-selectors-chrome.json`) confirms Castle actually calls `document.querySelector("chatgpt-sidebar")` and `document.getElementById("sidebarr-app")` at `ts≈1970–2010` on every page. Castle is fingerprinting **which AI sidebar / browser extension is installed** — a signal most vendors don't collect.
+
+**Behavioral:** `keyup,keydown,click,mouseup,mousedown,touchend,touchstart,touchcancel,mousemove,touchmove`, a DOM selector list (`div,span,p,a,img,…`), and form-submit token injection (`injectTokenOnSubmit`, `autoInjectTokenOnSubmit`, `formTokenInputName`). The deep pass adds a genuine **autofill / paste / clipboard trap**: `onautofillstart`, `insertReplacementText`, `clipboardData`, `getData`, `inputType`, plus `visibilitychange` (page-visibility behavioral signal) — a real password-manager/autofill-detection surface.
+
+**Cross-realm mesh — not just a WebGL worker.** Castle builds a `Blob` → `URL.createObjectURL` → `SharedWorker`, *and* a `<iframe sandbox="allow-scripts">` whose `contentWindow.postMessage` / `sendMessage` channel runs off-main-thread fingerprinting. The `sandbox` / `allow-scripts` / `contentWindow` / `sendMessage` cluster is a distinct realm-isolation trap the first pass missed. It also installs a live `MutationObserver` (`typeof MutationObserver!=typeof JS[_e] && (r[Co]=new MutationObserver(function(r){…}))`) — watching DOM mutations for injected overlays / autofill / tampering, not just a string.
+
+**Named anti-hook: `Function.prototype.toString`.** Castle actively calls `Function.prototype.toString` to detect hooked getters — confirmed by the `stackwalk.mjs` instrumentation comment (*"Wrap Function.prototype.toString — every probe is logged (Castle's tamper check)"*). Its own bundle also uses `getOwnPropertyDescriptor` / `defineProperty` / `getPrototypeOf` / `setPrototypeOf` for descriptor-level cross-validation. This is the mechanism that would catch naive `defineProperty` lies; our prototype-level patch survived because it preserved descriptor shape, not because Castle doesn't check.
 
 **Live x.com tamper — 13 lies landed verbatim.** Patch on the **prototype** (both access paths resolve to the same descriptor, so Castle's cross-validation is satisfied automatically) and `Object.defineProperty` lies land verbatim:
 
@@ -129,7 +141,12 @@ The tampered token is ~236 chars smaller (spoofed values serialize tighter) — 
 
 - **The inverse cipher next to its own encoder.** Castle ships `tt()` and `tv()` in the same bundle used for build-time string deobfuscation, satisfying `54213 · 13069 ≡ 1 mod 2^16` — both directions of the transform in one artifact. Most vendors keep the decoder server-side; Castle ships it locally because the client must produce a token that *the same client* later parses to fill `data-castle-name` / `data-castle-value` attributes and bake values into form-on-submit inputs. A real engineering need, not an oversight — but it makes the token a readable, forgeable artifact once you find it.
 - **The 58 KB self-referential pool.** A **58,809-character zlib-inflated string pool** where every identifier is `parseInt(pool.slice(a,b),10)`. Numeric-keyed constant tables on top. Obfuscation-as-art.
-- **Worker-realm WebGL.** A dedicated worker runs the GPU probe off-thread, guarded by ROT13 + a nested lookup-map + custom base64 + `debugger;`.
+- **AI-sidebar / extension fingerprinting.** `chatgpt-sidebar`, `sidebarr-app`, and the opaque `gkojfkhlekighikaf` — Castle checks which AI assistant / browser extension is installed on every page. A signal almost nobody else collects.
+- **Cross-realm mesh, not a lone worker.** `Blob` → `URL.createObjectURL` → `SharedWorker`, plus a `<iframe sandbox="allow-scripts">` with a `contentWindow.postMessage`/`sendMessage` channel — off-main-thread fingerprinting across two isolated realms, guarded by ROT13 + a nested lookup-map + custom base64 + `debugger;`.
+- **A 7+ string automation battery.** `webdriver`, `cdc`, `selenium`, `domAutomation`, `__phantomas`, `callPuppeteer.callbacks`, `driver`, `unwrapped`, `pdfViewerEnabled` — Puppeteer/PhantomJS/IE-WebDriver/headless-Chrome all covered.
+- **`Function.prototype.toString` as the named anti-hook.** Castle actively calls it to catch hooked getters, and does descriptor-level cross-validation via `getOwnPropertyDescriptor`/`defineProperty`/`getPrototypeOf`/`setPrototypeOf`.
+- **Live `MutationObserver` trap.** Castle watches DOM mutations — anti-injection / anti-overlay / autofill detection, instantiated in `castle-pool.js`, not just a dead string.
+- **Autofill / clipboard behavioral trap.** `onautofillstart`, `insertReplacementText`, `clipboardData`, `getData`, `inputType`, `visibilitychange` — a password-manager/autofill-detection surface.
 - **Canary DOM farm + cookie-domain ladder.** Genuinely clever passive probes: ad-blocker/consent fingerprinting via visibility/computed-style on ~50 decoy selectors, and cookie-domain reachability testing.
 - **Storage canaries.** The 1,023-byte `__ctst` localStorage canary and the 400-day `__cuid` cookie.
 - **Server-side session-activity accumulation.** The relay-side IP/TLS/header context the client can't influence is what actually gates forged tokens — the real defense, not the client.
@@ -142,6 +159,9 @@ The tampered token is ~236 chars smaller (spoofed values serialize tighter) — 
 - Canary DOM-farm / consent / ad-blocker fingerprinting with visibility + computed-style.
 - Cookie-domain reachability ladder.
 - Storage canaries (`__ctst`) and long-lived device cookies.
+- AI-sidebar / extension presence probe (`chatgpt-sidebar`, `sidebarr-app`) — a differentiated signal.
+- A deep automation battery (`callPuppeteer.callbacks`, `__phantomas`, `domAutomation`, `pdfViewerEnabled`) plus a `Function.prototype.toString` anti-hook and a live `MutationObserver`.
+- Cross-realm fingerprinting (SharedWorker + Blob-URL + sandboxed iframe) to isolate probes from main-thread hooks.
 - Server-side session-activity accumulation.
 - Relay-side IP/TLS context that gates forged tokens — the actual enforcement point.
 
@@ -212,7 +232,8 @@ node scripts/castle-visual.mjs    # headed demo (close window to exit)
 
 ### Markdown writeups in this repo
 
-- [`CASTLE_ASSESSMENT_2026_10_26.md`](CASTLE_ASSESSMENT_2026_10_26.md) — vanilla SDK assessment; §4b is the deobfuscation pass that recovered the checksum.
+- [`CASTLE
+_ASSESSMENT_2026_10_26.md`](CASTLE_ASSESSMENT_2026_10_26.md) — vanilla SDK assessment; §4b is the deobfuscation pass that recovered the checksum.
 - [`CASTLE_XCOM_PRODUCTION_2026_11_02.md`](CASTLE_XCOM_PRODUCTION_2026_11_02.md) — production x.com deployment: live tamper + token cipher reversed.
 - [`artifacts/X.Castle.md`](artifacts/X.Castle.md) — full archive writeup of the x.com dissection.
 
